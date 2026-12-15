@@ -1,0 +1,15 @@
+{
+  "name": "opencode-toolcall-failed",
+  "version": "0.1.0",
+  "description": "OpenCode plugin that detects leaked tool-call markup, re-issues the lost call, and draws attention to the failure",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "^2.5.1"
+  }
+}
