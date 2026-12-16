@@ -112,5 +112,13 @@ Investigation and design notes for the toolcall-failed plugin.
   (same millisecond). The server loads the plugin once per open project
   instance (this workspace and lowping-web were both open), and each
   instance keeps its own streak map, so neither dedupes against the other.
-  Follow-up idea: scope event handling by location (ctx.location vs
-  event.location.directory) so only the owning instance reacts.
+- Fix (same day): events are scoped by location - the event loop drops
+  events whose location.directory differs from ctx.location.directory, so
+  only the instance owning the session acts. Directory (not workspaceID) is
+  the match key: workspaceID was undefined in every observed event, and
+  worktrees share a workspace while needing separate ownership. Fail-open
+  when an event carries no location (missing a lost call is worse than a
+  duplicate). Covered by routing tests (foreign-directory ignored,
+  own-directory handled) plus unit tests for belongsToLocation; 17 total.
+  Residual: with no window open for a session's directory, nobody handles
+  its leaks - acceptable, since no instance is watching that session anyway.

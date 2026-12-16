@@ -49,6 +49,13 @@ Detection is tail-only by design: mentioning the marker mid-text (e.g.
 explaining it) does not trigger a retry. Mentions inside the final
 `tailChars` characters do - tune `tailChars` to taste.
 
+One OpenCode server can host several project instances, and a global plugin
+is loaded once per instance - but the event bus is shared and unscoped, so
+without care every open instance would retry the same leak and you would get
+duplicate prompts. This plugin therefore acts only on events whose
+`location.directory` matches its own instance (events without a location are
+still handled, since missing a lost call is worse than a duplicate).
+
 ## Options
 
 Set in `opencode.json(c)` under the plugin entry:

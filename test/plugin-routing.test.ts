@@ -35,10 +35,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 15))
 
 function makeCtx(options: Record<string, unknown> = {}) {
   const prompts: Array<{ sessionID: string; text: string }> = []
-  const queue: Array<{ type: string; data: Record<string, unknown> }> = []
+  const queue: Array<{ type: string; data: Record<string, unknown>; location?: { directory: string } }> = []
   const waiters: Array<() => void> = []
   const ctx = {
     options,
+    location: { directory: "/home/test/project" },
     experimental: {},
     session: {
       prompt: async (p: { sessionID: string; text: string }) => {
@@ -65,8 +66,8 @@ function makeCtx(options: Record<string, unknown> = {}) {
   return {
     ctx,
     prompts,
-    push: (type: string, data: Record<string, unknown>) => {
-      queue.push({ type, data })
+    push: (type: string, data: Record<string, unknown>, location?: { directory: string }) => {
+      queue.push({ type, data, location })
       for (const resolve of waiters.splice(0)) resolve()
     },
   }
@@ -113,6 +114,26 @@ test("clean text does not trigger", async () => {
     push("session.text.ended", ended("ses_test", "msg_1", "All done."))
     await flush()
     assert.equal(prompts.length, 0)
+  })
+})
+
+test("an event from another instance's directory is ignored", async () => {
+  await withPlugin(async ({ prompts, push }) => {
+    push("session.reasoning.ended", ended("ses_test", "msg_1", reasoningFixture), {
+      directory: "/home/someone/else",
+    })
+    await flush()
+    assert.equal(prompts.length, 0, "only the instance owning the session may act")
+  })
+})
+
+test("an event from this instance's directory is handled", async () => {
+  await withPlugin(async ({ prompts, push }) => {
+    push("session.reasoning.ended", ended("ses_test", "msg_1", reasoningFixture), {
+      directory: "/home/test/project",
+    })
+    await flush()
+    assert.equal(prompts.length, 1)
   })
 })
 

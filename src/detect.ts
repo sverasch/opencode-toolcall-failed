@@ -113,3 +113,24 @@ export function buildRetryPrompt(call: LeakedCall | undefined, attempt: number, 
     `If you cannot re-issue it, say so explicitly instead of emitting markup.`,
   ].join("\n")
 }
+
+/**
+ * Whether an event belongs to this plugin instance. One OpenCode server
+ * serves several project instances and loads a global plugin once per
+ * instance, while the event bus is a shared, unscoped stream - without this
+ * check every open instance reacts to every session's events, each with its
+ * own streak state, and duplicates the retry prompt (observed 2026-12-16:
+ * two identical prompts, same millisecond, two open windows).
+ *
+ * Fail-open: events without a location - and instances without a known
+ * location - are handled, because missing a lost call is worse than a
+ * duplicate.
+ */
+export function belongsToLocation(
+  eventLocation: { directory?: string } | undefined,
+  ownLocation: { directory?: string } | undefined,
+): boolean {
+  if (!eventLocation?.directory) return true
+  if (!ownLocation?.directory) return true
+  return eventLocation.directory === ownLocation.directory
+}

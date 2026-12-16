@@ -22,7 +22,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import path from "node:path"
-import { DEFAULTS, buildRetryPrompt, endsWithLeakedCall, extractLeakedCall } from "../src/detect.ts"
+import { DEFAULTS, belongsToLocation, buildRetryPrompt, endsWithLeakedCall, extractLeakedCall } from "../src/detect.ts"
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")
 const textFixture = readFileSync(path.join(root, "example.txt"), "utf8")
@@ -73,4 +73,16 @@ test("synthetic: a mid-text marker mention does not trigger", () => {
 
 test("synthetic: a clean ending does not trigger", () => {
   assert.equal(endsWithLeakedCall("All done, the tests pass.", DEFAULTS.marker, DEFAULTS.tailChars), false)
+})
+
+test("belongsToLocation: same directory is owned; other directory is not", () => {
+  const own = { directory: "/home/test/project" }
+  assert.equal(belongsToLocation({ directory: "/home/test/project" }, own), true)
+  assert.equal(belongsToLocation({ directory: "/home/other/project" }, own), false)
+})
+
+test("belongsToLocation: fails open when either side lacks a location", () => {
+  const own = { directory: "/home/test/project" }
+  assert.equal(belongsToLocation(undefined, own), true, "event without location must still be handled")
+  assert.equal(belongsToLocation({ directory: "/home/other" }, undefined), true, "instance without location must still act")
 })

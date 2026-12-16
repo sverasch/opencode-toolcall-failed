@@ -1,5 +1,6 @@
 import { Plugin } from "@opencode/plugin"
 import {
+  belongsToLocation,
   buildRetryPrompt,
   endsWithLeakedCall,
   extractLeakedCall,
@@ -79,6 +80,11 @@ export default Plugin.define({
           signal: controller.signal,
         })) {
           try {
+            // Only this instance's directory: the event bus is shared and
+            // unscoped, and every open OpenCode instance loads this plugin -
+            // without the check each instance would retry the same leak.
+            const location = (event as { location?: { directory?: string } }).location
+            if (!belongsToLocation(location, ctx.location)) continue
             if (event.type === "session.text.ended" || event.type === "session.reasoning.ended") {
               await onPartEnded(event.data, event.type === "session.text.ended" ? "text" : "reasoning")
             } else if (event.type === "session.tool.success") streaks.delete(event.data.sessionID)
