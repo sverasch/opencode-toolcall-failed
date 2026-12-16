@@ -75,3 +75,42 @@ Investigation and design notes for the toolcall-failed plugin.
 - Observability: `[toolcall-failed]` lines in the server log, the retry
   message visible in the session, and phone notifications when `notify` is
   on and a phone is registered.
+
+## 2026-12-16 incident: the leak was inside a thought
+
+- Session ses_d83ae606cffe5tY1iQCyuPiUyR (lowping-web, "Coupon field missing
+  in cart"), message msg_27c73c389001oJ1ZWLNlvMRsP2, 01:24:51Z: the model
+  tried a `read` call during reasoning; the provider parser leaked the raw
+  markup into the REASONING part; the turn ended finish=stop with no text
+  part and no tool part. The plugin stayed silent - it only watched
+  session.text.ended, and this message had no text part at all.
+- Fix: also subscribe to session.reasoning.ended (same event payload shape:
+  sessionID, assistantMessageID, ordinal, text) and run the same tail check;
+  log lines now name the part kind.
+- Fixture: example-reasoning.txt - the captured reasoning part, verbatim
+  (38,296 chars, sha256 373c04e8...). Extracted straight from opencode.db so
+  no literal closing tag ever passed through a tool-call argument.
+- Verification: `npm test` - 13 unit tests: detection/extraction against both
+  fixtures, plus routing with a mocked ctx (reasoning regression, text
+  regression, clean text, dedupe across part types, retry cap, streak
+  reset). The reasoning routing test fails without the fix (0 prompts) and
+  passes with it.
+- Empirical safety of reasoning coverage: across all 2,318 stored text/
+  reasoning parts, exactly one ends with the marker inside the last 64
+  chars - the incident itself. Reasoning that merely discusses the marker
+  never lands it in the tail window, so no false positives in the data.
+
+## Operational observations (same day)
+
+- A `write` tool call from this session leaked while creating the test files:
+  ~4.6KB of content, the opening tag corrupted away entirely (tail marker
+  intact - detection fired, extraction degraded to "tool unknown"). Writes
+  up to ~2KB have been reliable; keep file writes chunked while the provider
+  is unstable. Test sources avoid literal boundary tags and reference the
+  marker via DEFAULTS instead.
+- Duplicate retry prompts: the incident produced TWO identical retry prompts
+  (same millisecond). The server loads the plugin once per open project
+  instance (this workspace and lowping-web were both open), and each
+  instance keeps its own streak map, so neither dedupes against the other.
+  Follow-up idea: scope event handling by location (ctx.location vs
+  event.location.directory) so only the owning instance reacts.

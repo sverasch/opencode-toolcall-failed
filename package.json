@@ -3,6 +3,9 @@
   "version": "0.1.0",
   "description": "OpenCode plugin that detects leaked tool-call markup, re-issues the lost call, and draws attention to the failure",
   "type": "module",
+  "scripts": {
+    "test": "npx -y tsx --test test/detect.test.ts test/plugin-routing.test.ts"
+  },
   "exports": {
     ".": "./src/index.ts"
   },

@@ -36,7 +36,10 @@ export default Plugin.define({
       }
     }
 
-    const onTextEnded = async (data: { sessionID: string; assistantMessageID: string; text: string }) => {
+    const onPartEnded = async (
+      data: { sessionID: string; assistantMessageID: string; text: string },
+      source: "text" | "reasoning",
+    ) => {
       const { sessionID, assistantMessageID, text } = data
       if (!endsWithLeakedCall(text, cfg.marker, cfg.tailChars)) {
         streaks.delete(sessionID)
@@ -51,7 +54,7 @@ export default Plugin.define({
       const call: LeakedCall | undefined = extractLeakedCall(text, cfg.marker)
       const target = call?.tool ?? "(unknown tool)"
       console.warn(
-        `[toolcall-failed] session ${sessionID}: assistant message ${assistantMessageID} ends with the leaked-call marker; tool call \`${target}\` was not executed (failure ${failures}, maxRetries ${cfg.maxRetries})`,
+        `[toolcall-failed] session ${sessionID}: assistant message ${assistantMessageID} (${source} part) ends with the leaked-call marker; tool call \`${target}\` was not executed (failure ${failures}, maxRetries ${cfg.maxRetries})`,
       )
       await notify(sessionID, `Tool call "${target}" leaked into text and was not executed. Auto-retry ${Math.min(failures, cfg.maxRetries)} of ${cfg.maxRetries}.`)
 
@@ -69,12 +72,16 @@ export default Plugin.define({
     void (async () => {
       try {
         for await (const event of ctx.event.subscribe({
-          types: ["session.text.ended", "session.tool.success"],
+          // Leaks are not confined to text parts: the 2026-12-16 incident had
+          // the lost call surface at the tail of a REASONING ("thought") part
+          // with no text part at all, so reasoning endings must be checked too.
+          types: ["session.text.ended", "session.reasoning.ended", "session.tool.success"],
           signal: controller.signal,
         })) {
           try {
-            if (event.type === "session.text.ended") await onTextEnded(event.data)
-            else if (event.type === "session.tool.success") streaks.delete(event.data.sessionID)
+            if (event.type === "session.text.ended" || event.type === "session.reasoning.ended") {
+              await onPartEnded(event.data, event.type === "session.text.ended" ? "text" : "reasoning")
+            } else if (event.type === "session.tool.success") streaks.delete(event.data.sessionID)
           } catch (err) {
             console.error("[toolcall-failed] event handling failed:", err)
           }
@@ -84,7 +91,9 @@ export default Plugin.define({
       }
     })()
 
-    console.log(`[toolcall-failed] loaded (marker tail check: last ${cfg.tailChars} chars, maxRetries ${cfg.maxRetries})`)
+    console.log(
+      `[toolcall-failed] loaded (marker tail check: last ${cfg.tailChars} chars of text+reasoning parts, maxRetries ${cfg.maxRetries})`,
+    )
     return () => controller.abort()
   },
 })
